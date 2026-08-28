@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The Third Eye OSINT - OSINT Dashboard</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <header class="header">
+            <div class="header-content">
+                <h1>🔍 The Third Eye OSINT</h1>
+                <p class="subtitle">Unified OSINT Intelligence Platform</p>
+            </div>
+            <nav class="nav">
+                <a href="/" class="nav-link active">Dashboard</a>
+                <a href="/cases" class="nav-link">Cases</a>
+                <a href="/modules" class="nav-link">Modules</a>
+                <a href="/api/v1/health" class="nav-link">API</a>
+            </nav>
+        </header>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <!-- Investigation Form -->
+            <section class="card form-section">
+                <h2>New Investigation</h2>
+                <form id="investigationForm" class="investigation-form">
+                    <div class="form-group">
+                        <label for="target">Target</label>
+                        <input type="text" id="target" name="target" placeholder="email@example.com | username | domain.com | IP | ..." required>
+                        <small>Supports: email, username, domain, IP, phone, hash, image, URL, etc.</small>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="tags">Tags (comma-separated)</label>
+                        <input type="text" id="tags" name="tags" placeholder="phishing, urgent, research">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="caseId">Associated Case (optional)</label>
+                        <select id="caseId" name="caseId">
+                            <option value="">None</option>
+                        </select>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary">Start Investigation</button>
+                </form>
+            </section>
+
+            <!-- Recent Investigations -->
+            <section class="card investigations-section">
+                <h2>Recent Investigations</h2>
+                <div id="investigationsList" class="investigations-list">
+                    <p class="loading">Loading investigations...</p>
+                </div>
+            </section>
+
+            <!-- Statistics -->
+            <section class="stats-section">
+                <div class="stat-card">
+                    <h3 id="totalInvestigations">0</h3>
+                    <p>Total Investigations</p>
+                </div>
+                <div class="stat-card">
+                    <h3 id="completedInvestigations">0</h3>
+                    <p>Completed</p>
+                </div>
+                <div class="stat-card">
+                    <h3 id="runningInvestigations">0</h3>
+                    <p>Running</p>
+                </div>
+                <div class="stat-card">
+                    <h3 id="failedInvestigations">0</h3>
+                    <p>Failed</p>
+                </div>
+            </section>
+        </main>
+
+        <!-- Footer -->
+        <footer class="footer">
+            <p>The Third Eye OSINT v{{ version }} | Unified OSINT Intelligence Platform</p>
+            <p><a href="/api/v1/health">API Health</a> | <a href="https://github.com">GitHub</a></p>
+        </footer>
+    </div>
+
+    <script>
+        const API_BASE = '/api/v1';
+
+        // Form submission
+        document.getElementById('investigationForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const target = document.getElementById('target').value;
+            const tags = document.getElementById('tags').value.split(',').map(t => t.trim());
+            const caseId = document.getElementById('caseId').value;
+
+            try {
+                const response = await fetch(`${API_BASE}/investigations`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        target,
+                        tags: tags.filter(t => t),
+                        case_id: caseId || null
+                    })
+                });
+
+                const data = await response.json();
+                if (data.status === 'success') {
+                    alert(`✓ Investigation started: ${data.investigation_id}`);
+                    document.getElementById('target').value = '';
+                    loadInvestigations();
+                } else {
+                    alert(`✗ Error: ${data.message}`);
+                }
+            } catch (error) {
+                alert(`Error: ${error.message}`);
+            }
+        });
+
+        // Load investigations
+        async function loadInvestigations() {
+            try {
+                const response = await fetch(`${API_BASE}/investigations?limit=20`);
+                const data = await response.json();
+
+                if (data.status === 'success') {
+                    const html = data.data.map(inv => `
+                        <div class="investigation-item">
+                            <div class="inv-header">
+                                <strong>${inv.target}</strong>
+                                <span class="inv-type">${inv.input_type}</span>
+                            </div>
+                            <div class="inv-details">
+                                <p>Status: <span class="status ${inv.status}">${inv.status}</span></p>
+                                <p>Findings: ${inv.findings_count} | Entities: ${inv.entities_count}</p>
+                                <p class="inv-date">${new Date(inv.created_at).toLocaleString()}</p>
+                            </div>
+                            <a href="#" class="inv-link" onclick="viewInvestigation('${inv.id}'); return false;">View Details</a>
+                        </div>
+                    `).join('');
+
+                    document.getElementById('investigationsList').innerHTML = html || '<p>No investigations found</p>';
+
+                    // Update stats
+                    document.getElementById('totalInvestigations').textContent = data.total;
+                } else {
+                    document.getElementById('investigationsList').innerHTML = `<p class="error">Error loading investigations</p>`;
+                }
+            } catch (error) {
+                document.getElementById('investigationsList').innerHTML = `<p class="error">Error: ${error.message}</p>`;
+            }
+        }
+
+        // View investigation details
+        function viewInvestigation(investigationId) {
+            // Placeholder for detailed view
+            alert(`View investigation: ${investigationId}`);
+        }
+
+        // Load cases for dropdown
+        async function loadCases() {
+            try {
+                const response = await fetch(`${API_BASE}/cases`);
+                const data = await response.json();
+
+                if (data.status === 'success' && data.data.length > 0) {
+                    const html = data.data.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+                    document.getElementById('caseId').innerHTML = '<option value="">None</option>' + html;
+                }
+            } catch (error) {
+                console.error('Error loading cases:', error);
+            }
+        }
+
+        // Initialize
+        loadInvestigations();
+        loadCases();
+
+        // Refresh every 5 seconds
+        setInterval(loadInvestigations, 5000);
+    </script>
+</body>
+</html>

@@ -1,0 +1,57 @@
+version: '3.8'
+
+services:
+  the-third-eye-osint:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: the-third-eye-osint
+    ports:
+      - "5000:5000"
+    environment:
+      - FLASK_APP=app.py
+      - FLASK_ENV=production
+      - SECRET_KEY=${SECRET_KEY:-third-eye-secret-change-me}
+      - LOG_LEVEL=INFO
+      - ENVIRONMENT=production
+      # API Keys (optional)
+      - SHODAN_API_KEY=${SHODAN_API_KEY:-}
+      - VIRUSTOTAL_API_KEY=${VIRUSTOTAL_API_KEY:-}
+      - TWITTER_API_KEY=${TWITTER_API_KEY:-}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      # Proxy settings (optional)
+      - PROXY_URL=${PROXY_URL:-}
+      - TOR_SOCKS_PROXY=socks5://127.0.0.1:9050
+    volumes:
+      - ./data:/app/data
+      - ./logs:/app/logs
+      - ./reports:/app/reports
+      - ./uploads:/app/uploads
+      - ./.cache:/app/.cache
+    restart: unless-stopped
+    networks:
+      - third-eye-network
+    depends_on:
+      - tor  # Optional: Tor service for dark web support
+
+  # Optional: Tor service for dark web queries
+  tor:
+    image: osminogin/tor-simple:latest
+    container_name: third-eye-osint-tor
+    ports:
+      - "9050:9050"
+      - "9051:9051"
+    environment:
+      - TOR_UNIQ_PROC_PER_PORT=yes
+    restart: unless-stopped
+    networks:
+      - third-eye-network
+
+networks:
+  third-eye-network:
+    driver: bridge
+
+# Build: docker-compose build
+# Run: docker-compose up -d
+# Logs: docker-compose logs -f the-third-eye-osint
+# Stop: docker-compose down
